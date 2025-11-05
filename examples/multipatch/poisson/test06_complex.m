@@ -1,4 +1,4 @@
-clear
+clear     %
 close all
 clc
 
@@ -51,11 +51,16 @@ error_H1s = zeros(1, number_of_epsilons);
 error_H1s_Omega_star = zeros(1, number_of_epsilons);
 error_H1s_Fp = zeros(1, number_of_epsilons);
 error_H1s_boundary_representation = zeros(1, number_of_epsilons);
-estimator = zeros(1, number_of_epsilons);
+estimator_H1s = zeros(1, number_of_epsilons);
 measure_of_gamma_n = zeros(1, number_of_epsilons);
 measure_of_gamma_0p = zeros(1, number_of_epsilons);
 norm_of_u = zeros(1, number_of_epsilons);
 relative_error_H1s = zeros(1, number_of_epsilons);
+
+error_Linf = zeros(1, number_of_epsilons);
+error_Linf_Omega_star = zeros(1, number_of_epsilons);
+error_Linf_Fp = zeros(1, number_of_epsilons);
+estimator_Linf = zeros(1, number_of_epsilons);
 
 for iter = 1:number_of_epsilons
     epsilon = epsilon_values(iter);
@@ -78,11 +83,11 @@ for iter = 1:number_of_epsilons
     % 3b) SOLVE THE EXTENSION PROBLEM
     [Fp, msh_Fp, space_Fp, u_0tilde] = mp_solve_laplace_generalized(problem_data_Fp, method_data);
 
-    % 4a) COMPUTE THE DEFEATURING ESTIMATOR
-    [estimator(iter), measure_of_gamma_n(iter), measure_of_gamma_0p(iter)] = ...
+    % 4a) COMPUTE THE H1s DEFEATURING ESTIMATOR
+    [estimator_H1s(iter), measure_of_gamma_n(iter), measure_of_gamma_0p(iter)] = ...
         estimate_defeaturing_error_H1s(defeaturing_data, msh_0, space_0, u_0, msh_Fp, space_Fp, u_0tilde);
     
-    % 4b) COMPUTE THE DEFEATURING ERROR
+    % 4b) COMPUTE THE H1s DEFEATURING ERROR
     [error_H1s(iter), error_H1s_Omega_star(iter), error_H1s_Fp(iter)] = ...
         defeaturing_error_H1s(msh_0, space_0, u_0, defeaturing_data.omega_star_patches_in_omega0, ...
                               msh, space, u, defeaturing_data.omega_star_patches_in_omega, ...
@@ -94,30 +99,40 @@ for iter = 1:number_of_epsilons
     norm_of_u(iter) = error_H1s_in_patches(msh, space, u, 1:msh.npatch, ...
                                            msh, space, zeros(size(u)));
     relative_error_H1s(iter) = error_H1s(iter) / norm_of_u(iter);
+
+    % 4c) COMPUTE THE Linf DEFEATURING ERROR
+    [error_Linf(iter), error_Linf_Omega_star(iter), error_Linf_Fp(iter)] = defeaturing_error_Linf(msh_0, space_0, u_0, omega_0, defeaturing_data.omega_star_patches_in_omega0, ...
+                          msh, space, u, defeaturing_data.omega_star_patches_in_omega,...
+                          msh_Fp, space_Fp, u_0tilde, Fp, defeaturing_data.Fp_patches_in_tildeFp);
+    
+    % 4d) COMPUTE THE Linf DEFEATURING ESTIMATOR
+    estimator_Linf(iter) = estimator_H1s(iter) ./ max(abs(log(measure_of_gamma_n)), lambertw(1)); %... TODO missing measure_of_gamma_0p contribution
 end
 
 
 %% Display and save the results
 if saveIt
     save(filename, 'epsilon_values', 'error_H1s', 'error_H1s_Omega_star', 'error_H1s_Fp', ...
-        'error_H1s_boundary_representation', 'estimator', 'measure_of_gamma_n', ...
-        'measure_of_gamma_0p', 'norm_of_u', 'relative_error_H1s')
+        'error_H1s_boundary_representation', 'estimator_H1s', 'measure_of_gamma_n', ...
+        'measure_of_gamma_0p', 'norm_of_u', 'relative_error_H1s', 'error_Linf', 'error_Linf_Omega_star', ...
+        'error_Linf_Fp', 'estimator_Linf')
 end
 if plotIt
     fig = figure;
-    loglog(epsilon_values, error_H1s, '+-r', epsilon_values, estimator, '+-b', ...
+    loglog(epsilon_values, error_H1s, '+-r', epsilon_values, estimator_H1s, '+-m', ...
+           epsilon_values, error_Linf, '+-b', epsilon_values, estimator_Linf, '+-c', ...
            epsilon_values, epsilon_values*400, 'k:');
     grid on
-    legend('|u-u_0|_{1,\Omega}', 'Estimator', '\epsilon', 'Location', 'northwest')
+    legend('|u-u_0|_{1,\Omega}', 'Estimator H1s', '|u-u_0|_{\infty,\Omega}', 'Estimator Linf', '\epsilon', 'Location', 'northwest')
     if saveIt
         saveas(fig, filename, 'epsc');
     end
 end
 
 fprintf("For epsilon (feature's side length) = %e, \n", epsilon)
-fprintf('    * Estimator                           = %e \n', estimator(end))
+fprintf('    * Estimator                           = %e \n', estimator_H1s(end))
 fprintf('    * Defeaturing error |u-u_0|_{1,Omega} = %e \n', error_H1s(end))
-fprintf('    * Effectivity index                   = %f \n', estimator(end) / error_H1s(end))
+fprintf('    * Effectivity index                   = %f \n', estimator_H1s(end) / error_H1s(end))
 
 
 %% Auxiliary functions

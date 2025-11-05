@@ -8,7 +8,7 @@ clc
 epsilon_values = 1e-2 ./ 2.^(0:6);
 
 filename = 'results/test15_pos';
-saveIt = false;
+saveIt = true;
 plotIt = true;
 
 problem_data.c_diff = @(x, y) ones(size(x));
@@ -31,10 +31,19 @@ error_H1s = zeros(1, number_of_epsilons);
 error_H1s_0 = zeros(1, number_of_epsilons);
 error_H1s_F = zeros(1, number_of_epsilons);
 error_H1s_boundary_representation = zeros(1, number_of_epsilons);
-estimator = zeros(1, number_of_epsilons);
+estimator_H1s = zeros(1, number_of_epsilons);
 measure_of_gamma_0 = zeros(1, number_of_epsilons);
 norm_of_u = zeros(1, number_of_epsilons);
 relative_error_H1s = zeros(1, number_of_epsilons);
+
+error_Linf = zeros(1, number_of_epsilons);
+error_Linf_0 = zeros(1, number_of_epsilons);
+error_Linf_F = zeros(1, number_of_epsilons);
+estimator_Linf = zeros(1, number_of_epsilons);
+error_W1inf = zeros(1, number_of_epsilons);
+error_W1inf_0 = zeros(1, number_of_epsilons);
+error_W1inf_F = zeros(1, number_of_epsilons);
+estimator_W1inf = zeros(1, number_of_epsilons);
 
 for iter = 1:number_of_epsilons
     epsilon = epsilon_values(iter);
@@ -56,11 +65,11 @@ for iter = 1:number_of_epsilons
     % 3b) SOLVE THE EXTENSION PROBLEM
     [F, msh_F, space_F, u_0tilde] = mp_solve_laplace_generalized(problem_data_F, method_data);
     
-    % 4a) COMPUTE THE DEFEATURING ESTIMATOR
-    [estimator(iter), measure_of_gamma_0(iter)] = ...
+    % 4a) COMPUTE THE H1s DEFEATURING ESTIMATOR
+    [estimator_H1s(iter), measure_of_gamma_0(iter)] = ...
         estimate_defeaturing_error_H1s(defeaturing_data, msh_0, space_0, u_0, msh_F, space_F, u_0tilde);
     
-    % 4b) COMPUTE THE DEFEATURING ERROR
+    % 4b) COMPUTE THE H1s DEFEATURING ERROR
     [error_H1s(iter), error_H1s_0(iter), error_H1s_F(iter)] = defeaturing_error_H1s(msh_0, space_0, u_0, [], ...
                                                   msh, space, u, defeaturing_data.omega_star_patches_in_omega, ...
                                                   msh_F, space_F, u_0tilde);
@@ -71,30 +80,77 @@ for iter = 1:number_of_epsilons
     norm_of_u(iter) = error_H1s_in_patches(msh, space, u, 1:msh.npatch, ...
                                            msh, space, zeros(size(u)));
     relative_error_H1s(iter) = error_H1s(iter) / norm_of_u(iter);
+
+    % 4c) COMPUTE THE Linf DEFEATURING ERROR
+    [error_Linf(iter), error_Linf_0(iter), error_Linf_F(iter), error_W1inf(iter), error_W1inf_0(iter), error_W1inf_F(iter)] = ...
+        defeaturing_error_Linf(msh_0, space_0, u_0, omega_0, [], ...
+                               msh, space, u, defeaturing_data.omega_star_patches_in_omega,...
+                               msh_F, space_F, u_0tilde, F, defeaturing_data.Fp_patches_in_tildeFp);
+
+    % 4d) COMPUTE THE Linf DEFEATURING ESTIMATOR
+    estimator_Linf(iter) = estimator_H1s(iter) ./ max(abs(log(measure_of_gamma_0(iter))), lambertw(1));
+    estimator_W1inf(iter) = estimator_H1s(iter) ./ measure_of_gamma_0(iter);
 end
 
 
 %% Display and save the results
 if saveIt
     save(filename, 'epsilon_values', 'error_H1s', 'error_H1s_0', 'error_H1s_F', ...
-        'error_H1s_boundary_representation', 'estimator', 'measure_of_gamma_0', ...
-        'norm_of_u', 'relative_error_H1s')
+        'error_H1s_boundary_representation', 'estimator_H1s', 'measure_of_gamma_0', ...
+        'norm_of_u', 'relative_error_H1s', ...
+        'error_Linf', 'error_Linf_0', 'error_Linf_F', 'estimator_Linf', ...
+        'error_W1inf', 'error_W1inf_0', 'error_W1inf_F', 'estimator_W1inf')
 end
 if plotIt
     fig = figure;
-    loglog(epsilon_values, error_H1s, '+-r', epsilon_values, estimator, '+-b', epsilon_values, epsilon_values*0.6, 'k:');
+    loglog(epsilon_values, error_H1s, '+-r', epsilon_values, estimator_H1s, '+-b', epsilon_values, epsilon_values*0.6, 'k:',...
+           epsilon_values, error_Linf, '+-b', epsilon_values, estimator_Linf, '+-c', ...
+           epsilon_values, error_W1inf, '+-g')
+    hold on
+    loglog(epsilon_values, estimator_W1inf, '+-', 'Color', [0 0.5 0]);
     grid on
-    legend('|u-u_0|_{1,\Omega}', 'Estimator', '\epsilon', 'Location', 'northwest')
+    legend('Error H1s', 'Estimator H1s', '\epsilon', 'Error Linf', 'Estimator Linf', 'Error W1inf', 'Estimator W1inf', 'Location', 'northwest')
     if saveIt
-        saveas(fig, filename, 'epsc');
+        saveas(fig, filename);
     end
-    
+    %
     fig = figure;
     loglog(epsilon_values, error_H1s, '+-r', epsilon_values, error_H1s_0, '+-g', ...
-        epsilon_values, error_H1s_F, '+-c', epsilon_values, estimator, '+-b', epsilon_values, epsilon_values*0.6, 'k:');
+        epsilon_values, error_H1s_F, '+-c', epsilon_values, estimator_H1s, '+-b', epsilon_values, epsilon_values*0.6, 'k:');
     grid on
     legend('|u-u_0|_{1,\Omega}', '|u-u_0|_{1,\Omega_0}', '|u-u_0|_{1,F}',...
-        'Estimator', '\epsilon', 'Location', 'northwest')
+        'Estimator H1', '\epsilon', 'Location', 'northwest')
+    if saveIt
+        saveas(fig, [filename, '_H1s']);
+    end
+    %
+    fig = figure;
+    loglog(epsilon_values, error_Linf, '+-r', epsilon_values, error_Linf_0, '+-g', ...
+           epsilon_values, error_Linf_F, '+-c', epsilon_values, estimator_Linf, '+-b', epsilon_values, epsilon_values.^2*2, 'k:', epsilon_values, epsilon_values.^2./abs(log(epsilon_values))*10, 'k--');
+    grid on
+    legend('|u-u_0|_{\infty,\Omega}', '|u-u_0|_{\infty,\Omega_0}', '|u-u_0|_{\infty,F}',...
+        'Estimator Linf', '\epsilon^2', '\epsilon^2*|log(epsilon)|', 'Location', 'northwest')
+    if saveIt
+        saveas(fig, [filename, '_Linf']);
+    end
+    %
+    fig = figure;
+    loglog(epsilon_values, error_W1inf, '+-r', epsilon_values, error_W1inf_0, '+-g', ...
+           epsilon_values, error_W1inf_F, '+-c', epsilon_values, estimator_W1inf, '+-b');
+    grid on
+    legend('|u-u_0|_{W^{1,\infty},\Omega}', '|u-u_0|_{W^{1,\infty},\Omega_0}', '|u-u_0|_{W^{1,\infty},F}',...
+        'Estimator W1inf', 'Location', 'northwest')
+    if saveIt
+        saveas(fig, [filename, '_W1inf']);
+    end
+    %
+    fig = figure;
+    loglog(epsilon_values, estimator_H1s./error_Linf, 'r', epsilon_values, estimator_Linf./error_Linf, 'b', epsilon_values, error_W1inf./estimator_W1inf, 'k', epsilon_values, estimator_H1s./error_H1s, 'r:');
+    grid on
+    legend('Efficiency Linf with estimator H1s', 'Efficiency Linf with estimator Linf', 'Efficiency W1inf estimator W1inf', 'Efficiency H1s estimator H1s')
+    if saveIt
+        saveas(fig, [filename, '_eff']);
+    end
 end
 
 

@@ -1,4 +1,4 @@
-clear
+clear     % TODO...
 close all
 clc
 
@@ -6,9 +6,9 @@ clc
 
 %% Set problem data
 % -- Choose below the desired feature extension, following the notation in [BCV2022] --
-% feature_extension = 'F';
+feature_extension = 'F';
 % feature_extension = 'Ftilde1';
-feature_extension = 'Ftilde2';
+% feature_extension = 'Ftilde2';
 % --
 
 filename = 'results/test03_pos';
@@ -51,11 +51,11 @@ problem_data_Ftilde.h = extract_boundary_dofs(msh_0, space_0, u_0, defeaturing_d
 
 % 4a) COMPUTE THE DEFEATURING ESTIMATOR
 if strcmp(feature_extension, 'F')
-    [estimator, measure_of_gamma_0] = estimate_defeaturing_error_H1s(defeaturing_data, ...
+    [estimator_H1s, measure_of_gamma_0] = estimate_defeaturing_error_H1s(defeaturing_data, ...
                                                             msh_0, space_0, u_0, msh_Ftilde, space_Ftilde, u_0tilde);
     measure_of_gamma_r = 0;
 else
-    [estimator, measure_of_gamma_0, measure_of_gamma_r] = estimate_defeaturing_error_H1s(defeaturing_data, ...
+    [estimator_H1s, measure_of_gamma_0, measure_of_gamma_r] = estimate_defeaturing_error_H1s(defeaturing_data, ...
                                                             msh_0, space_0, u_0, msh_Ftilde, space_Ftilde, u_0tilde);
 end
 
@@ -67,19 +67,32 @@ error_H1s_boundary_representation = ...
     defeaturing_error_H1s_boundary_representation(defeaturing_data, msh, space, u, ...
                                                   msh_0, space_0, u_0, msh_Ftilde, space_Ftilde, u_0tilde);
 
+% 4c) COMPUTE THE Linf DEFEATURING ERROR
+[error_Linf, error_Linf_0, error_Linf_F] = defeaturing_error_Linf(msh_0, space_0, u_0, omega_0, [], ...
+                      msh, space, u, defeaturing_data.omega_star_patches_in_omega,...
+                      msh_Ftilde, space_Ftilde, u_0tilde, Ftilde, defeaturing_data.Fp_patches_in_tildeFp);
+
+% 4d) COMPUTE THE Linf DEFEATURING ESTIMATOR
+estimator_Linf = estimator_H1s ./ max(abs(log(measure_of_gamma_0)), lambertw(1)); %... TODO missing measure_of_gamma_r contribution
 
 %% Display and save the results
 if saveIt
     save(filename, 'feature_extension', 'error_H1s', 'error_H1s_0', 'error_H1s_F', ...
-        'error_H1s_boundary_representation', 'estimator', 'measure_of_gamma_0', 'measure_of_gamma_r')
+        'error_H1s_boundary_representation', 'estimator_H1s', 'measure_of_gamma_0', 'measure_of_gamma_r')
 end
 
 fprintf('For feature extension = %s, \n', feature_extension)
-fprintf('    * Estimator                                          = %e \n', estimator)
+fprintf('    * Estimator H1s                                      = %e \n', estimator_H1s)
 fprintf('    * Defeaturing error |u-u_0|_{1,Omega}                = %e \n', error_H1s)
 fprintf('    * Defeaturing error in Omega_0, |u-u_0|_{1,Omega_0}  = %e \n', error_H1s_0)
 fprintf('    * Defeaturing error in F, |u-u_0|_{1,F}              = %e \n', error_H1s_F)
-fprintf('    * Effectivity index                                  = %f \n', estimator / error_H1s)
+fprintf('    * Effectivity index                                  = %f \n\n', estimator_H1s / error_H1s)
+
+fprintf('    * Estimator Linf                                      = %e \n', estimator_Linf)
+fprintf('    * Defeaturing error |u-u_0|_{inf,Omega}                = %e \n', error_Linf)
+fprintf('    * Defeaturing error in Omega_0, |u-u_0|_{inf,Omega_0}  = %e \n', error_Linf_0)
+fprintf('    * Defeaturing error in F, |u-u_0|_{inf,F}              = %e \n', error_Linf_F)
+fprintf('    * Effectivity index                                  = %f \n', estimator_Linf / error_Linf)
 
 
 %% Auxiliary functions

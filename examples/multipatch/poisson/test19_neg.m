@@ -11,16 +11,16 @@ number_of_star_branches = 10;
 %  * Case r_* = 1.83e−2, uncomment the line below:
 % perimeters = 0.4;
 %  * Case r_* = 4.02e−2, uncomment the line below:
-perimeters = 0.88;
+% perimeters = 0.88;
 % --
 
 % -- To study the convergence with respect to the size of the feature --
-% perimeters = 1e-2 ./ 2.^(-5:3);
+perimeters = 1e-2 ./ 2.^(-5:-2); % 3);
 % --
 
 interior_radiuses = perimeters / (2 * number_of_star_branches * sqrt(5 - 4 * cos(pi / number_of_star_branches)));
 filename = 'results/test19_neg';
-saveIt = false;
+saveIt = true;
 plotIt = true;
 
 problem_data.c_diff = @(x, y) ones(size(x));
@@ -41,10 +41,15 @@ method_data.nquad = [5 5];
 number_of_interior_radiuses = numel(interior_radiuses);
 error_H1s = zeros(1, number_of_interior_radiuses);
 error_H1s_boundary_representation = zeros(1, number_of_interior_radiuses);
-estimator = zeros(1, number_of_interior_radiuses);
+estimator_H1s = zeros(1, number_of_interior_radiuses);
 measure_of_gamma = zeros(1, number_of_interior_radiuses);
 norm_of_u = zeros(1, number_of_interior_radiuses);
 relative_error_H1s = zeros(1, number_of_interior_radiuses);
+
+error_Linf = zeros(1, number_of_interior_radiuses);
+error_W1inf = zeros(1, number_of_interior_radiuses);
+estimator_Linf = zeros(1, number_of_interior_radiuses);
+estimator_W1inf = zeros(1, number_of_interior_radiuses);
 
 for iter = 1:number_of_interior_radiuses
     radius_in = interior_radiuses(iter);
@@ -61,10 +66,10 @@ for iter = 1:number_of_interior_radiuses
     % 3) SOLVE THE DEFEATURED PROBLEM
     [omega_0, msh_0, space_0, u_0] = mp_solve_laplace_generalized(problem_data_0, method_data);
     
-    % 4a) COMPUTE THE DEFEATURING ESTIMATOR
-    [estimator(iter), measure_of_gamma(iter)] = estimate_defeaturing_error_H1s(defeaturing_data, msh_0, space_0, u_0);
+    % 4a) COMPUTE THE H1s DEFEATURING ESTIMATOR
+    [estimator_H1s(iter), measure_of_gamma(iter)] = estimate_defeaturing_error_H1s(defeaturing_data, msh_0, space_0, u_0);
 
-    % 4b) COMPUTE THE DEFEATURING ERROR
+    % 4b) COMPUTE THE H1s DEFEATURING ERROR
     error_H1s(iter) = defeaturing_error_H1s(msh_0, space_0, u_0, defeaturing_data.omega_star_patches_in_omega0, ...
                                             msh, space, u);
     error_H1s_boundary_representation(iter) = ...
@@ -73,30 +78,51 @@ for iter = 1:number_of_interior_radiuses
     norm_of_u(iter) = error_H1s_in_patches(msh, space, u, 1:msh.npatch, ...
                                            msh, space, zeros(size(u)));
     relative_error_H1s(iter) = error_H1s(iter) / norm_of_u(iter);
+
+    % 4c) COMPUTE THE Linf DEFEATURING ERROR
+    [error_Linf(iter), unused1, unused2, error_W1inf(iter)] = defeaturing_error_Linf(msh_0, space_0, u_0, omega_0, defeaturing_data.omega_star_patches_in_omega0, ...
+                          msh, space, u);
+
+    % 4d) COMPUTE THE Linf DEFEATURING ESTIMATOR
+    estimator_Linf(iter) = estimator_H1s(iter) ./ max(abs(log(measure_of_gamma(iter))), lambertw(1));
+    estimator_W1inf(iter) = estimator_H1s(iter) ./ measure_of_gamma(iter);
 end
 
 
 %% Display and save the results
 if saveIt
     save(filename, 'interior_radiuses', 'error_H1s', 'error_H1s_boundary_representation', ...
-        'estimator', 'measure_of_gamma', 'norm_of_u', 'relative_error_H1s')
+        'estimator_H1s', 'measure_of_gamma', 'norm_of_u', 'relative_error_H1s',...
+        'error_Linf', 'error_W1inf', 'estimator_W1inf', 'estimator_Linf')
 end
 if plotIt
     fig = figure;
-    loglog(interior_radiuses, error_H1s, '+-r', interior_radiuses, estimator, '+-b', ...
-           interior_radiuses, interior_radiuses.^2, 'k:');
+    loglog(interior_radiuses, error_H1s, '+-r', interior_radiuses, estimator_H1s, '+-m', ...
+           interior_radiuses, error_Linf, '+-b', interior_radiuses, estimator_Linf, '+-c', ...
+           interior_radiuses, error_W1inf, '+-g');
+    hold on
+    loglog(interior_radiuses, estimator_W1inf, '+-', 'Color', [0 0.5 0])
+    loglog(interior_radiuses, interior_radiuses.^2, 'k:');
     grid on
-    legend('|u-u_0|_{1,\Omega}', 'Estimator', '\epsilon^2', 'Location', 'northwest')
+    legend('Error H1s', 'Estimator H1s', 'Error Linf', 'Estimator Linf', 'Error W1inf', 'Estimator W1inf', '\epsilon^2', 'Location', 'northwest')
     if saveIt
-        saveas(fig, filename, 'epsc');
+        saveas(fig, filename);
+    end
+
+    fig = figure;
+    loglog(interior_radiuses, estimator_H1s./error_Linf, 'r', interior_radiuses, error_Linf./estimator_Linf, 'b', interior_radiuses, error_W1inf./estimator_W1inf, 'k', interior_radiuses, estimator_H1s./error_H1s, 'r:');
+    grid on
+    legend('Efficiency Linf estimator H1s', 'Efficiency Linf estimator Linf', 'Efficiency W1inf estimator W1inf', 'Efficiency H1s estimator H1s')
+    if saveIt
+        saveas(fig, [filename, '_eff']);
     end
 end
 
 fprintf('For interior_radius = %e, \n', interior_radiuses(end))
-fprintf('    * Estimator                                      = %e \n', estimator(end))
+fprintf('    * Estimator                                      = %e \n', estimator_H1s(end))
 fprintf('    * Defeaturing error |u-u_0|_{1,Omega}            = %e \n', error_H1s(end))
 fprintf('    * Relative error |u-u_0|_{1,Omega}/|u|_{1,Omega} = %e \n', relative_error_H1s(end))
-fprintf('    * Effectivity index                              = %f \n', estimator(end) / error_H1s(end))
+fprintf('    * Effectivity index                              = %f \n', estimator_H1s(end) / error_H1s(end))
 
 
 %% Auxiliary functions

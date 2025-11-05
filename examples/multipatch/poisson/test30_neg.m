@@ -8,7 +8,7 @@ clc
 epsilon_values = 1e-2 ./ 2.^(0:6);
 
 filename = 'results/test30_neg';
-saveIt = false;
+saveIt = true;
 plotIt = true;
 
 problem_data.c_diff = @(x, y, z) ones(size(x));
@@ -29,10 +29,15 @@ method_data.nquad = [5 5 5];
 number_of_epsilons = numel(epsilon_values);
 error_H1s = zeros(1, number_of_epsilons);
 error_H1s_boundary_representation = zeros(1, number_of_epsilons);
-estimator = zeros(1, number_of_epsilons);
+estimator_H1s = zeros(1, number_of_epsilons);
 measure_of_gamma = zeros(1, number_of_epsilons);
 norm_of_u = zeros(1, number_of_epsilons);
 relative_error_H1s = zeros(1, number_of_epsilons);
+
+error_Linf = zeros(1, number_of_epsilons);
+estimator_Linf = zeros(1, number_of_epsilons);
+error_W1inf = zeros(1, number_of_epsilons);
+estimator_W1inf = zeros(1, number_of_epsilons);
 
 for iter = 1:number_of_epsilons
     epsilon = epsilon_values(iter);
@@ -49,10 +54,10 @@ for iter = 1:number_of_epsilons
     % 3) SOLVE THE DEFEATURED PROBLEM
     [omega_0, msh_0, space_0, u_0] = mp_solve_laplace_generalized(problem_data_0, method_data);
 
-    % 4a) COMPUTE THE DEFEATURING ESTIMATOR
-    [estimator(iter), measure_of_gamma(iter)] = estimate_defeaturing_error_H1s(defeaturing_data, msh_0, space_0, u_0);
+    % 4a) COMPUTE THE H1s DEFEATURING ESTIMATOR
+    [estimator_H1s(iter), measure_of_gamma(iter)] = estimate_defeaturing_error_H1s(defeaturing_data, msh_0, space_0, u_0);
 
-    % 4b) COMPUTE THE DEFEATURING ERROR
+    % 4b) COMPUTE THE H1s DEFEATURING ERROR
     error_H1s(iter) = defeaturing_error_H1s(msh_0, space_0, u_0, defeaturing_data.omega_star_patches_in_omega0, ...
                                             msh, space, u);
     error_H1s_boundary_representation(iter) = ...
@@ -61,21 +66,40 @@ for iter = 1:number_of_epsilons
     norm_of_u(iter) = error_H1s_in_patches(msh, space, u, 1:msh.npatch, ...
                                            msh, space, zeros(size(u)));
     relative_error_H1s(iter) = error_H1s(iter) / norm_of_u(iter);
+
+    % 4c) COMPUTE THE Linf DEFEATURING ERROR
+    [error_Linf(iter), unused1, unused2, error_W1inf(iter)] = defeaturing_error_Linf(msh_0, space_0, u_0, omega_0, defeaturing_data.omega_star_patches_in_omega0, ...
+                          msh, space, u);
+
+    % 4d) COMPUTE THE Linf DEFEATURING ESTIMATOR
+    estimator_Linf(iter) = estimator_H1s(iter) ./ max(abs(log(measure_of_gamma(iter))), lambertw(1));
+    estimator_W1inf(iter) = estimator_H1s(iter) ./ measure_of_gamma(iter);
 end
 
 
 %% Display and save the results
 if saveIt
     save(filename, 'epsilon_values', 'error_H1s', 'error_H1s_boundary_representation', ...
-        'estimator', 'measure_of_gamma', 'norm_of_u', 'relative_error_H1s')
+        'estimator_H1s', 'measure_of_gamma', 'norm_of_u', 'relative_error_H1s', ...
+        'error_Linf', 'error_W1inf', 'estimator_W1inf', 'estimator_Linf')
 end
 if plotIt
     fig = figure;
-    loglog(epsilon_values, error_H1s, '+-r', epsilon_values, estimator, '+-b', epsilon_values, epsilon_values.^(3/2)*0.3, 'k:');
+    loglog(epsilon_values, error_H1s, '+-r', epsilon_values, estimator_H1s, '+-m', epsilon_values, epsilon_values.^(3/2)*0.3, 'k:', ...
+           epsilon_values, error_W1inf, '+-r', epsilon_values, estimator_W1inf, '+-m', ...
+           epsilon_values, error_Linf, '+-b', epsilon_values, estimator_Linf, '+-c');
     grid on
-    legend('|u-u_0|_{1,\Omega}', 'Estimator', '\epsilon^{3/2}', 'Location', 'northwest')
+    legend('Error H1s', 'Estimator H1s', '\epsilon^{3/2}', 'Error W1inf', 'Estimator W1inf', 'Error Linf', 'Estimator Linf', 'Location', 'northwest')
     if saveIt
-        saveas(fig, filename, 'epsc');
+        saveas(fig, filename);
+    end
+
+    fig = figure;
+    loglog(epsilon_values, estimator_H1s./error_Linf, 'r', epsilon_values, estimator_Linf./error_Linf, 'b', epsilon_values, error_W1inf./estimator_W1inf, 'k', epsilon_values, estimator_H1s./error_H1s, 'r:');
+    grid on
+    legend('Efficiency Linf estimator H1s', 'Efficiency Linf estimator Linf', 'Efficiency W1inf estimator W1inf', 'Efficiency H1s estimator H1s')
+    if saveIt
+        saveas(fig, [filename, '_eff']);
     end
 end
 
